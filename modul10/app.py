@@ -3,6 +3,7 @@ import platform
 from pathlib import Path
 import pandas as pd
 import streamlit as st
+import openpyxl
 
 st.set_page_config(page_title="Dasbor Penjualan (Deploy)", layout="wide")
 
