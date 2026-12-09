@@ -18,7 +18,7 @@ KOLOM_WAJIB = {
 }
 
 # Alamat data dihitung dari lokasi berkas ini, bukan dari folder kerja
-BERKAS_BAWAAN = Path(__file__).resolve().parent.parent / "data" / "penjualan.csv"
+BERKAS_BAWAAN = Path(__file__).resolve().parent.parent / "data" / "penjualan.xlsx"
 
 
 # 1. Fungsi bantu
@@ -42,7 +42,7 @@ def siapkan(df):
 
 @st.cache_data
 def muat_bawaan(path):
-    return siapkan(pd.read_csv(path))
+    return siapkan(pd.read_excel(path))
 
 
 # 2. Kode akses (opsional): aktif hanya bila KODE_AKSES ada di secrets
