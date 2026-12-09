@@ -83,7 +83,7 @@ with st.sidebar.expander("Info lingkungan"):
     st.write(f"Python: {platform.python_version()}")
     st.write(f"Streamlit: {st.__version__}")
     st.write(f"pandas: {pd.__version__}")
-
+st.write("Versi aplikasi: 1.1")
 hasil = df[df["kategori"].isin(kategori) & df["wilayah"].isin(wilayah)]
 if kata:
     cocok = hasil["produk"].str.contains(kata, case=False, na=False, regex=False)
