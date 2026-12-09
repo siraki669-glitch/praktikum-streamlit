@@ -6,12 +6,14 @@ import streamlit as st
 st.set_page_config(page_title="Perbandingan Wilayah", layout="wide")
 BERKAS_BAWAAN = Path(__file__).resolve().parent.parent / "data" / "penjualan.csv"
 
+
 @st.cache_data
 def muat_data(path):
     df = pd.read_csv(path)
     df["tanggal"] = pd.to_datetime(df["tanggal"])
     df["total"] = df["jumlah"] * df["harga_satuan"]
     return df
+
 
 df = muat_data(str(BERKAS_BAWAAN))
 
@@ -26,7 +28,7 @@ if hasil.empty:
 
 ringkasan = hasil.groupby("wilayah", as_index=False).agg(
     total_omzet=("total", "sum"),
-    jumlah_transaksi=("id_transaksi", "count"),
+    jumlah_transaksi=("produk", "count"),
     unit_terjual=("jumlah", "sum"),
 )
 
