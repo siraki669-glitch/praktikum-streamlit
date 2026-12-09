@@ -6,7 +6,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Dasbor Penjualan (Deploy)", layout="wide")
 
-VERSI = "1.0"
+VERSI = "1.1"
 KOLOM_WAJIB = {
     "id_transaksi",
     "tanggal",
