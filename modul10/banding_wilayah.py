@@ -1,44 +1,140 @@
-# modul10/banding_wilayah.py
+# app.py - Praktikum 10: Dasbor Penjualan (Pengembangan Mandiri)
+import platform
 from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Perbandingan Wilayah", layout="wide")
+st.set_page_config(page_title="Dasbor Penjualan (Deploy)", layout="wide")
+
+VERSI = "1.2"
+KOLOM_WAJIB = {
+    "id_transaksi",
+    "tanggal",
+    "produk",
+    "kategori",
+    "wilayah",
+    "jumlah",
+    "harga_satuan",
+}
+
 BERKAS_BAWAAN = Path(__file__).resolve().parent.parent / "data" / "penjualan.csv"
 
 
-@st.cache_data
-def muat_data(path):
-    df = pd.read_csv(path)
+def rahasia(nama, bawaan=None):
+    """Ambil nilai dari st.secrets; kembalikan nilai bawaan bila tidak ada."""
+    try:
+        return st.secrets[nama]
+    except (KeyError, FileNotFoundError):
+        return bawaan
+
+
+def rupiah(angka):
+    return "Rp " + f"{angka:,.0f}".replace(",", ".")
+
+
+def siapkan(df):
     df["tanggal"] = pd.to_datetime(df["tanggal"])
     df["total"] = df["jumlah"] * df["harga_satuan"]
     return df
 
 
-df = muat_data(str(BERKAS_BAWAAN))
+@st.cache_data
+def muat_bawaan(path):
+    return siapkan(pd.read_csv(path))
 
-st.title("Dasbor Perbandingan Wilayah")
+
+# Pita penanda lingkungan (Tugas 3)
+lingkungan = rahasia("LINGKUNGAN")
+if lingkungan == "server":
+    st.success("MODE SERVER")
+else:
+    st.info("MODE LOKAL")
+
+# Autentikasi dua peran bertingkat: admin dan tamu (Tugas 2)
+daftar_kode = rahasia("kode_akses")
+peran = None
+if isinstance(daftar_kode, dict):
+    kode = st.sidebar.text_input("Kode akses", type="password")
+    if kode == daftar_kode.get("admin"):
+        peran = "admin"
+    elif kode == daftar_kode.get("tamu"):
+        peran = "tamu"
+    else:
+        st.title("Dasbor Penjualan")
+        st.info("Masukkan kode akses admin atau tamu pada sidebar untuk membuka dasbor.")
+        st.stop()
+else:
+    peran = "admin"
+
+# Sumber data
+st.sidebar.header("Pengaturan")
+st.sidebar.caption(f"Peran aktif: **{peran.upper()}**")
+unggahan = st.sidebar.file_uploader("Unggah CSV/Excel (opsional)", type=["csv", "xlsx"])
+if unggahan is None:
+    df = muat_bawaan(str(BERKAS_BAWAAN))
+else:
+    if unggahan.name.lower().endswith(".xlsx"):
+        mentah = pd.read_excel(unggahan)
+    else:
+        mentah = pd.read_csv(unggahan)
+
+    kurang = KOLOM_WAJIB - set(mentah.columns)
+    if kurang:
+        st.error("Kolom wajib tidak ditemukan: " + ", ".join(sorted(kurang)))
+        st.stop()
+    df = siapkan(mentah)
+
+# Filter pada sidebar
+semua_kategori = sorted(df["kategori"].unique())
 semua_wilayah = sorted(df["wilayah"].unique())
-pilihan = st.sidebar.multiselect("Pilih Wilayah", semua_wilayah, default=semua_wilayah)
+kategori = st.sidebar.multiselect("Kategori", semua_kategori, default=semua_kategori)
+wilayah = st.sidebar.multiselect("Wilayah", semua_wilayah, default=semua_wilayah)
+kata = st.sidebar.text_input("Cari produk", placeholder="mis. buku")
 
-hasil = df[df["wilayah"].isin(pilihan)]
+with st.sidebar.expander("Info lingkungan"):
+    st.write(f"Sistem operasi: {platform.system()}")
+    st.write(f"Python: {platform.python_version()}")
+    st.write(f"Streamlit: {st.__version__}")
+    st.write(f"pandas: {pd.__version__}")
+    st.write(f"Versi aplikasi: {VERSI}")
+
+hasil = df[df["kategori"].isin(kategori) & df["wilayah"].isin(wilayah)]
+if kata:
+    cocok = hasil["produk"].str.contains(kata, case=False, na=False, regex=False)
+    hasil = hasil[cocok]
+
+# Tampilan utama
+st.title("Dasbor Penjualan")
+st.caption(f"Praktikum 10 - versi aplikasi {VERSI} | Peran: {peran}")
+
 if hasil.empty:
-    st.warning("Pilih minimal satu wilayah.")
+    st.warning("Tidak ada data yang cocok dengan filter.")
     st.stop()
 
-ringkasan = hasil.groupby("wilayah", as_index=False).agg(
-    total_omzet=("total", "sum"),
-    jumlah_transaksi=("produk", "count"),
-    unit_terjual=("jumlah", "sum"),
-)
+k1, k2, k3, k4 = st.columns(4)
+k1.metric("Total Omzet", rupiah(hasil["total"].sum()))
+k2.metric("Transaksi", len(hasil))
+k3.metric("Unit Terjual", int(hasil["jumlah"].sum()))
+k4.metric("Rata-rata/Transaksi", rupiah(hasil["total"].mean()))
 
-col1, col2 = st.columns(2)
-with col1:
-    st.subheader("Total Omzet per Wilayah")
-    st.bar_chart(ringkasan, x="wilayah", y="total_omzet")
-with col2:
-    st.subheader("Unit Terjual per Wilayah")
-    st.bar_chart(ringkasan, x="wilayah", y="unit_terjual")
+kiri, kanan = st.columns(2)
+with kiri:
+    st.subheader("Omzet per Kategori")
+    per_kategori = hasil.groupby("kategori", as_index=False)["total"].sum()
+    st.bar_chart(per_kategori, x="kategori", y="total")
+with kanan:
+    st.subheader("Tren Omzet Bulanan")
+    tren = hasil.set_index("tanggal")["total"].resample("MS").sum().rename("omzet")
+    st.line_chart(tren)
 
-st.subheader("Tabel Ringkasan Wilayah")
-st.dataframe(ringkasan, hide_index=True)
+st.subheader("Data Terfilter")
+st.dataframe(hasil, hide_index=True)
+
+# Tombol unduh hanya tampil untuk peran admin
+if peran == "admin":
+    st.download_button(
+        "Unduh data terfilter (CSV)",
+        data=hasil.to_csv(index=False).encode("utf-8"),
+        file_name="penjualan_terfilter.csv",
+        mime="text/csv",
+    )
