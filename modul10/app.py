@@ -53,7 +53,7 @@ else:
 # Autentikasi dua peran bertingkat: admin dan tamu (Tugas 2)
 daftar_kode = rahasia("kode_akses")
 peran = None
-if isinstance(daftar_kode, dict):
+if daftar_kode is not None and hasattr(daftar_kode, "get"):
     kode = st.sidebar.text_input("Kode akses", type="password")
     if kode == daftar_kode.get("admin"):
         peran = "admin"
