@@ -1,4 +1,4 @@
-# app.py - Praktikum 10: Dasbor Penjualan siap deploy
+# app.py - Praktikum 10: Dasbor Penjualan (Pengembangan Mandiri)
 import platform
 from pathlib import Path
 import pandas as pd
@@ -6,7 +6,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Dasbor Penjualan (Deploy)", layout="wide")
 
-VERSI = "1.1"
+VERSI = "1.2"
 KOLOM_WAJIB = {
     "id_transaksi",
     "tanggal",
@@ -17,11 +17,9 @@ KOLOM_WAJIB = {
     "harga_satuan",
 }
 
-# Alamat data dihitung dari lokasi berkas ini, bukan dari folder kerja
 BERKAS_BAWAAN = Path(__file__).resolve().parent.parent / "data" / "penjualan.csv"
 
 
-# 1. Fungsi bantu
 def rahasia(nama, bawaan=None):
     """Ambil nilai dari st.secrets; kembalikan nilai bawaan bila tidak ada."""
     try:
@@ -45,17 +43,32 @@ def muat_bawaan(path):
     return siapkan(pd.read_csv(path))
 
 
-# 2. Kode akses (opsional): aktif hanya bila KODE_AKSES ada di secrets
-kode_benar = rahasia("KODE_AKSES")
-if kode_benar:
-    kode = st.sidebar.text_input("Kode akses", type="password")
-    if kode != kode_benar:
-        st.title("Dasbor Penjualan")
-        st.info("Masukkan kode akses pada sidebar untuk membuka dasbor.")
-        st.stop()
+# Pita penanda lingkungan (Tugas 3)
+lingkungan = rahasia("LINGKUNGAN")
+if lingkungan == "server":
+    st.success("MODE SERVER")
+else:
+    st.info("MODE LOKAL")
 
-# 3. Sumber data: berkas bawaan atau unggahan pengguna
+# Autentikasi dua peran bertingkat: admin dan tamu (Tugas 2)
+daftar_kode = rahasia("kode_akses")
+peran = None
+if isinstance(daftar_kode, dict):
+    kode = st.sidebar.text_input("Kode akses", type="password")
+    if kode == daftar_kode.get("admin"):
+        peran = "admin"
+    elif kode == daftar_kode.get("tamu"):
+        peran = "tamu"
+    else:
+        st.title("Dasbor Penjualan")
+        st.info("Masukkan kode akses admin atau tamu pada sidebar untuk membuka dasbor.")
+        st.stop()
+else:
+    peran = "admin"
+
+# Sumber data
 st.sidebar.header("Pengaturan")
+st.sidebar.caption(f"Peran aktif: **{peran.upper()}**")
 unggahan = st.sidebar.file_uploader("Unggah CSV/Excel (opsional)", type=["csv", "xlsx"])
 if unggahan is None:
     df = muat_bawaan(str(BERKAS_BAWAAN))
@@ -71,7 +84,7 @@ else:
         st.stop()
     df = siapkan(mentah)
 
-# 4. Filter pada sidebar
+# Filter pada sidebar
 semua_kategori = sorted(df["kategori"].unique())
 semua_wilayah = sorted(df["wilayah"].unique())
 kategori = st.sidebar.multiselect("Kategori", semua_kategori, default=semua_kategori)
@@ -90,9 +103,9 @@ if kata:
     cocok = hasil["produk"].str.contains(kata, case=False, na=False, regex=False)
     hasil = hasil[cocok]
 
-# 5. Tampilan utama
+# Tampilan utama
 st.title("Dasbor Penjualan")
-st.caption(f"Praktikum 10 - versi aplikasi {VERSI}")
+st.caption(f"Praktikum 10 - versi aplikasi {VERSI} | Peran: {peran}")
 
 if hasil.empty:
     st.warning("Tidak ada data yang cocok dengan filter.")
@@ -116,9 +129,12 @@ with kanan:
 
 st.subheader("Data Terfilter")
 st.dataframe(hasil, hide_index=True)
-st.download_button(
-    "Unduh data terfilter (CSV)",
-    data=hasil.to_csv(index=False).encode("utf-8"),
-    file_name="penjualan_terfilter.csv",
-    mime="text/csv",
-)
+
+# Tombol unduh hanya tampil untuk peran admin
+if peran == "admin":
+    st.download_button(
+        "Unduh data terfilter (CSV)",
+        data=hasil.to_csv(index=False).encode("utf-8"),
+        file_name="penjualan_terfilter.csv",
+        mime="text/csv",
+    )
